@@ -1,0 +1,48 @@
+{
+  "name": "vibe-win",
+  "version": "0.1.0",
+  "description": "A fast, minimal waveform music player for Windows, inspired by Vibe",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/peaks.test.js && node test/spectrum.test.js && node test/palette.test.js && node test/meta.test.js && node test/state.test.js && node test/playback.test.js && node test/library.test.js",
+    "dist": "electron-builder --win portable",
+    "pack": "electron-builder --win dir"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "dev.local.vibewin",
+    "productName": "VibeWin",
+    "artifactName": "VibeWin-${version}-portable.exe",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "compression": "normal"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "music-metadata": "^13.6.1"
+  }
+}
