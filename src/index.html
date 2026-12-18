@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; media-src 'self' blob:; img-src 'self' blob:;">
+  <title>VibeWin</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="ambient-bg" aria-hidden="true">
+    <img id="ambient-img" alt="">
+    <div id="ambient-wash"></div>
+    <div id="ambient-scrim"></div>
+  </div>
+  <div id="app">
+    <!-- Left Sidebar: Library Navigation & Playlists -->
+    <aside id="nav">
+      <div class="nav-top">
+        <span class="brand">VibeWin</span>
+        <button id="add-music" class="btn-sm" title="Add files or folder to library (Ctrl+O)">+ Music</button>
+      </div>
+      <div class="nav-section">
+        <div class="nav-label">Library</div>
+        <button class="nav-item active" data-view="all">
+          <span class="nav-ico">♫</span>
+          <span class="nav-text">All Songs</span>
+          <span class="nav-count" id="cnt-all">0</span>
+        </button>
+        <button class="nav-item" data-view="liked">
+          <span class="nav-ico">♥</span>
+          <span class="nav-text">Liked Songs</span>
+          <span class="nav-count" id="cnt-liked">0</span>
+        </button>
+        <button class="nav-item" data-view="folders">
+          <span class="nav-ico">📁</span>
+          <span class="nav-text">Folders</span>
+          <span class="nav-count" id="cnt-folders">0</span>
+        </button>
+        <button class="nav-item" data-view="albums">
+          <span class="nav-ico">💿</span>
+          <span class="nav-text">Albums</span>
+          <span class="nav-count" id="cnt-albums">0</span>
+        </button>
+        <button class="nav-item" data-view="artists">
+          <span class="nav-ico">👤</span>
+          <span class="nav-text">Artists</span>
+          <span class="nav-count" id="cnt-artists">0</span>
+        </button>
+      </div>
+
+      <div class="nav-section nav-playlists">
+        <div class="nav-label-row">
+          <span class="nav-label">Playlists</span>
+          <button id="new-playlist" class="btn-icon" title="New playlist">+</button>
+        </div>
+        <ul id="nav-pl-list"></ul>
+      </div>
+    </aside>
+
+    <!-- Center Column: Waveform Player + Library Browser -->
+    <main id="center">
+      <section id="player">
+        <div id="fs-topbar">
+          <span id="fs-context">Now Playing</span>
+          <button id="fs-exit" class="btn-sm" title="Exit Full Screen (Esc)">✕ Exit Full Screen</button>
+        </div>
+        <div id="meta">
+          <div id="art" title="Full Screen View (F)"><img id="art-img" alt=""><span id="art-ph">♪</span></div>
+          <div id="meta-text">
+            <div id="title">Drop audio files or a folder here</div>
+            <div id="artist"></div>
+            <div id="sub">MP3 · FLAC · WAV · Ogg · Opus · M4A/AAC</div>
+          </div>
+          <div id="meta-actions">
+            <button id="like-cur" class="btn-icon-lg ctrl-like" title="Like / Unlike current song (L)">
+              <svg class="ico ico-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+              </svg>
+            </button>
+            <button id="pl-cur" class="btn-icon-lg" title="Add current song to playlist">+PL</button>
+            <button id="edit-cur" class="btn-icon-lg" title="Edit current song info">✎</button>
+          </div>
+        </div>
+        <div id="spectrum-wrap">
+          <canvas id="spectrum"></canvas>
+          <div class="spec-ch spec-ch-l">L</div>
+          <div class="spec-ch spec-ch-r">R</div>
+          <div id="status"></div>
+        </div>
+        <div id="progress-row">
+          <span id="time-cur">0:00</span>
+          <div id="progress-bar" role="slider" aria-label="Seek" tabindex="0">
+            <div id="progress-track">
+              <div id="progress-fill"></div>
+              <div id="progress-thumb"></div>
+            </div>
+          </div>
+          <span id="time-tot">0:00</span>
+        </div>
+        <div id="controls">
+          <div class="ctrl-left">
+            <button id="mute" class="ctrl-mini" title="Mute / Unmute (M)">
+              <svg class="ico ico-vol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <path class="vol-waves" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/>
+                <line class="vol-mute" x1="22" y1="9" x2="16" y2="15"/>
+                <line class="vol-mute" x1="16" y1="9" x2="22" y2="15"/>
+              </svg>
+            </button>
+            <input id="vol" type="range" min="0" max="1" step="0.01" value="0.9" title="Volume">
+          </div>
+          <div id="transport">
+            <button id="shuffle" class="ctrl-btn toggle-btn" title="Shuffle (S)">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="16 3 21 3 21 8"/>
+                <line x1="4" y1="20" x2="21" y2="3"/>
+                <polyline points="21 16 21 21 16 21"/>
+                <line x1="15" y1="15" x2="21" y2="21"/>
+                <line x1="4" y1="4" x2="9" y2="9"/>
+              </svg>
+            </button>
+            <button id="prev" class="ctrl-btn ctrl-skip" title="Previous (P)">
+              <svg class="ico" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="4" y="5" width="2.6" height="14" rx="1"/>
+                <path d="M19.5 5.6a1 1 0 0 0-1.54-.84l-9.2 6.4a1 1 0 0 0 0 1.64l9.2 6.4a1 1 0 0 0 1.54-.84V5.6z"/>
+              </svg>
+            </button>
+            <button id="play" class="play-hero" title="Play/Pause (Space)">
+              <svg class="ico ico-play" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M7.5 4.8a1.1 1.1 0 0 1 1.67-.94l10.6 6.7a1.1 1.1 0 0 1 0 1.88l-10.6 6.7A1.1 1.1 0 0 1 7.5 18.2V4.8z"/>
+              </svg>
+              <svg class="ico ico-pause" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="4.5" width="4.2" height="15" rx="1.4"/>
+                <rect x="13.8" y="4.5" width="4.2" height="15" rx="1.4"/>
+              </svg>
+            </button>
+            <button id="next" class="ctrl-btn ctrl-skip" title="Next (N)">
+              <svg class="ico" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="17.4" y="5" width="2.6" height="14" rx="1"/>
+                <path d="M4.5 5.6a1 1 0 0 1 1.54-.84l9.2 6.4a1 1 0 0 1 0 1.64l-9.2 6.4a1 1 0 0 1-1.54-.84V5.6z"/>
+              </svg>
+            </button>
+            <button id="repeat" class="ctrl-btn toggle-btn" title="Repeat: Off (R)">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="17 1 21 5 17 9"/>
+                <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+                <polyline points="7 23 3 19 7 15"/>
+                <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+              </svg>
+              <span class="repeat-one-badge">1</span>
+            </button>
+          </div>
+          <div class="ctrl-right">
+            <button id="toggle-queue" class="btn-sm toggle-btn active" title="Show/Hide Queue">Queue</button>
+            <button id="fullscreen" class="ctrl-mini" title="Full Screen Play Mode (F)">
+              <svg class="ico ico-fs-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 3 21 3 21 9"/>
+                <polyline points="9 21 3 21 3 15"/>
+                <line x1="21" y1="3" x2="14" y2="10"/>
+                <line x1="3" y1="21" x2="10" y2="14"/>
+              </svg>
+              <svg class="ico ico-fs-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="4 14 10 14 10 20"/>
+                <polyline points="20 10 14 10 14 4"/>
+                <line x1="14" y1="10" x2="21" y2="3"/>
+                <line x1="3" y1="21" x2="10" y2="14"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="library">
+        <div id="lib-head">
+          <div id="lib-title-wrap">
+            <button id="lib-back" class="btn-sm hidden" title="Back">← Back</button>
+            <div>
+              <div id="lib-title">All Songs</div>
+              <div id="lib-sub">0 tracks</div>
+            </div>
+          </div>
+          <div id="lib-actions">
+            <input id="lib-search" type="search" placeholder="Search library…">
+            <select id="lib-sort" title="Sort tracks">
+              <option value="added">Added</option>
+              <option value="title">Title</option>
+              <option value="artist">Artist</option>
+              <option value="album">Album</option>
+            </select>
+            <button id="lib-play" class="btn-sm btn-accent">▶ Play</button>
+            <button id="lib-shuffle" class="btn-sm" title="Shuffle play">🔀</button>
+            <button id="lib-queue" class="btn-sm" title="Add all to queue">+ Queue</button>
+            <button id="lib-edit" class="btn-sm hidden" title="Edit">Edit</button>
+            <button id="lib-extra" class="btn-sm hidden"></button>
+            <button id="lib-danger" class="btn-sm btn-danger hidden"></button>
+          </div>
+        </div>
+        <div id="lib-body"></div>
+      </section>
+    </main>
+
+    <!-- Right Sidebar: Play Queue & Upcoming Context -->
+    <aside id="queue-pane">
+      <div id="queue-head">
+        <span>Play Queue</span>
+        <button id="clear-queue" class="btn-sm" title="Clear Up Next queue">Clear Queue</button>
+      </div>
+      <div id="queue-scroll">
+        <div id="q-now-wrap" class="hidden">
+          <div class="q-section-label">Now Playing</div>
+          <div id="q-now"></div>
+        </div>
+        <div id="q-up-wrap">
+          <div class="q-section-label">
+            <span>Up Next</span>
+            <span id="q-up-count" class="q-cnt"></span>
+          </div>
+          <ul id="q-up-list" class="q-list"></ul>
+          <div id="q-up-empty" class="q-empty">Queue is empty. Right-click or use +Q on any track.</div>
+        </div>
+        <div id="q-ctx-wrap">
+          <div class="q-section-label">
+            <span id="q-ctx-title">Next From: All Songs</span>
+            <span id="q-ctx-count" class="q-cnt"></span>
+          </div>
+          <ul id="q-ctx-list" class="q-list"></ul>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Modal Overlay (Edit Track / Album / Artist / Playlist / Add to Playlist / Confirm) -->
+  <div id="modal-backdrop" class="hidden">
+    <div id="modal" role="dialog" aria-modal="true">
+      <div id="modal-head">
+        <span id="modal-title">Edit</span>
+        <button id="modal-close" class="btn-icon" title="Close">✕</button>
+      </div>
+      <div id="modal-body"></div>
+      <div id="modal-foot"></div>
+    </div>
+  </div>
+
+  <!-- Context Menu -->
+  <div id="ctx-menu" class="hidden"></div>
+
+  <div id="dropzone">Drop audio files or folders to add</div>
+  <script src="peaks.js"></script>
+  <script src="spectrum.js"></script>
+  <script src="palette.js"></script>
+  <script src="state.js"></script>
+  <script src="playback.js"></script>
+  <script src="library.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>
