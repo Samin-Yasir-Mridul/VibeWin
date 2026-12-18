@@ -1,17 +1,38 @@
 const { app, BrowserWindow, ipcMain, dialog, globalShortcut, Tray, Menu, nativeImage, shell } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const { readMeta } = require('./meta');
 
-// Let VibeWin's own global shortcuts own the media keys. Chromium's built-in hardware
-// media-key handling can otherwise grab them first and the shortcuts never fire.
-app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaSessionService');
+// ---- Settings (tiny JSON file in the user-data folder) ----
+const settings = { legacyMediaKeys: false };
+function settingsPath() { return path.join(app.getPath('userData'), 'settings.json'); }
+function loadSettings() {
+  try {
+    const o = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
+    settings.legacyMediaKeys = Boolean(o && o.legacyMediaKeys);
+  } catch { /* first run or unreadable: defaults */ }
+}
+function saveSettings() {
+  try { fs.writeFileSync(settingsPath(), JSON.stringify(settings)); } catch {}
+}
+loadSettings();
+
+// Media keys + the Windows "now playing" card come from the system media controls (Media Session API).
+// "Legacy" mode instead hands the keys to our own global shortcuts: it needs Chromium's built-in
+// handling switched off, which can only be decided at startup.
+if (settings.legacyMediaKeys) {
+  app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaSessionService');
+} else {
+  app.commandLine.appendSwitch('enable-features', 'HardwareMediaKeyHandling,MediaSessionService');
+}
+// Let media keys / the overlay start playback before the first click in the window.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.setAppUserModelId('dev.local.vibewin');
 
 // Only one copy may run. A second copy would not get the media keys and would leave a ghost
 // instance (and a second tray icon) running in the background.
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.exit(0);
-const fs = require('fs');
-const path = require('path');
-const { readMeta } = require('./meta');
 
 const EXTS = new Set(['.mp3', '.flac', '.wav', '.ogg', '.oga', '.m4a', '.aac', '.opus', '.weba']);
 const BUILD_DIR = path.join(__dirname, '..', 'build');
@@ -120,7 +141,13 @@ function updateTray() {
     { type: 'separator' },
     { label: 'Show VibeWin', click: showWindow },
     { type: 'separator' },
-    { label: keyStatusLabel(), enabled: false },
+    ...(settings.legacyMediaKeys ? [{ label: keyStatusLabel(), enabled: false }] : []),
+    {
+      label: 'Legacy media keys (try if the keyboard keys do nothing)',
+      type: 'checkbox',
+      checked: settings.legacyMediaKeys,
+      click: (item) => toggleLegacyKeys(item.checked),
+    },
     { label: 'Open diagnostics log', enabled: Boolean(logFile), click: () => { if (logFile) shell.showItemInFolder(logFile); } },
     { type: 'separator' },
     { label: 'Quit', click: () => { isQuitting = true; app.quit(); } },
@@ -167,8 +194,27 @@ const MEDIA_BINDS = [
   ['MediaStop', 'stop'],
 ];
 let keyRetries = 0;
+let keyRetryTimer = null;
+
+function toggleLegacyKeys(on) {
+  settings.legacyMediaKeys = Boolean(on);
+  saveSettings();
+  log(`legacy media keys set to ${settings.legacyMediaKeys}`);
+  updateTray();
+  const win = getWindow();
+  dialog.showMessageBox(win || undefined, {
+    type: 'info',
+    buttons: ['Quit now', 'Later'],
+    defaultId: 0,
+    cancelId: 1,
+    title: 'Restart VibeWin',
+    message: 'Restart VibeWin to apply the media key setting.',
+    detail: 'Close the app, then open it again.',
+  }).then((r) => { if (r.response === 0) { isQuitting = true; app.quit(); } });
+}
 
 function registerMediaKeys() {
+  if (!settings.legacyMediaKeys) return;
   keyStatus = { ok: 0, failed: [] };
   for (const [accel, cmd] of MEDIA_BINDS) {
     let ok = false;
@@ -183,7 +229,8 @@ function registerMediaKeys() {
   // Another app may release the keys later; retry a few times.
   if (keyStatus.failed.length && keyRetries < 5) {
     keyRetries++;
-    setTimeout(registerMediaKeys, 20000);
+    clearTimeout(keyRetryTimer);
+    keyRetryTimer = setTimeout(registerMediaKeys, 20000);
   }
 }
 

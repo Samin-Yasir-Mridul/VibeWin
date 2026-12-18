@@ -5,7 +5,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/peaks.test.js && node test/spectrum.test.js && node test/palette.test.js && node test/meta.test.js && node test/state.test.js && node test/playback.test.js && node test/library.test.js",
+    "test": "node test/peaks.test.js && node test/spectrum.test.js && node test/palette.test.js && node test/meta.test.js && node test/state.test.js && node test/playback.test.js && node test/library.test.js && node test/mediasession.test.js",
     "dist": "electron-builder --win portable",
     "pack": "electron-builder --win dir"
   },

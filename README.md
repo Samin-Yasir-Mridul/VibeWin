@@ -1,71 +1,64 @@
 # VibeWin
 
-A minimal waveform music player for Windows, inspired by [Vibe](https://github.com/cmicali/vibe) (a macOS app).
+A minimal stereo-waveform music player and local library manager for Windows, inspired by [Vibe](https://github.com/cmicali/vibe) (a macOS app).  
 This is a fresh implementation, not a port: it shares the idea, not the code.
 
-## Run
+![VibeWin Main Interface](assets/main-player.png)
 
-Requires [Node.js](https://nodejs.org) 18+.
+## Download
 
-```
+Grab the standalone Windows executable (`VibeWin-<version>-portable.exe`) from the **[Releases Page](https://github.com/Samin-Yasir-Mridul/VibeWin/releases/latest)**—no installation or Node.js required.
+
+> **First-launch notes:**
+> - **SmartScreen warning:** Because this is an unsigned indie build, Windows may show *"Windows protected your PC"*. Click **More info → Run anyway**.
+> - **Startup time:** The portable `.exe` unpacks to a temp folder on first launch, so the initial open takes a few seconds.
+> - **Executable icon:** The `.exe` file itself displays the default Electron icon (see [Build notes](#build-a-portable-exe)), while the taskbar and window use the VibeWin icon.
+
+## Features
+
+* **Stereo L/R Waveform Scrubber:** Real-time left/right channel waveform rendering with click-and-drag seeking and sample-rate/channel info (`2 ch · 48000 Hz`).
+* **Full-Screen Now Playing Mode:** Distraction-free view with adaptive color theming extracted from the active track's album art.
+* **Local Library & Playlists:** Browse by **All Songs**, **Liked Songs**, **Folders**, **Albums**, and **Artists**, or create custom playlists and filter with instant search.
+* **Play Queue Management:** View upcoming tracks, reorder/clear the queue, or queue individual songs (`+Queue` / `+PL`).
+* **Windows System Media Integration:** Native Windows 11 Quick Settings / lock-screen now-playing card, hardware media keys, Bluetooth headset controls, and system tray persistence.
+* **Session Persistence:** Automatically restores your library, playlist, active track, playback position, and volume on restart.
+
+<details>
+<summary><strong>View Full-Screen Mode Screenshot</strong></summary>
+
+![VibeWin Full-Screen Mode](assets/fullscreen-player.png)
+
+</details>
+
+## Keyboard Shortcuts
+
+* **Space:** Play / Pause
+* **← / →:** Seek backward / forward 5 seconds
+* **↑ / ↓:** Volume up / down
+* **N / P:** Next / Previous track
+* **Ctrl + O:** Open files or folders (drag-and-drop is also supported)
+
+## Supported Formats & Tags
+
+* **Audio Formats:** MP3, FLAC, WAV, Ogg Vorbis, Opus, M4A/AAC (via Chromium's audio decoder).
+* **Metadata:** Reads title, artist, album, and embedded cover art from MP3 (ID3), FLAC, M4A, and Ogg files (falls back to filename if untagged).
+
+## Windows Media Controls & Tray Troubleshooting
+
+Closing the window keeps VibeWin running in the **system tray**; use the tray menu to play/pause, skip, reopen the window, or quit.
+
+* **Tray icon hidden on Windows 11:** Click the **^** arrow on the right side of the taskbar and drag the VibeWin icon onto the taskbar, or enable it under *Settings → Personalization → Taskbar → Other system tray icons*.
+* **Media keys or now-playing card not responding:**
+  * Start playing a track first (Windows only displays the card for active playback).
+  * Another media app or browser tab playing audio may have claimed hardware media keys.
+  * Open the tray menu, enable **Legacy media keys**, and restart VibeWin to fall back to global shortcuts (check **Open diagnostics log** / `media-debug.log` in your VibeWin app-data folder if keys conflict).
+
+## Run from Source
+
+Requires [Node.js](https://nodejs.org) 18+ (Node.js 22 LTS recommended for building).
+
+```bash
+git clone [https://github.com/Samin-Yasir-Mridul/VibeWin.git](https://github.com/Samin-Yasir-Mridul/VibeWin.git)
+cd VibeWin
 npm install
 npm start
-```
-
-
-
-## Build a portable .exe
-
-```
-npm run dist
-```
-
-The result is `dist\VibeWin-<version>-portable.exe`: a single file you can copy anywhere and run without installing Node.js.
-
-- The first launch of a portable exe is a little slower, because it unpacks itself to a temp folder.
-- Windows SmartScreen may warn about an unsigned app. Click **More info → Run anyway**.
-- Your playlist and volume are kept in your user profile, so they survive between runs.
-- The exe file itself shows the default Electron icon (the window and taskbar use the VibeWin icon). Embedding the icon in the exe needs code-signing tools that require Windows Developer Mode, so it's turned off in `package.json` (`signAndEditExecutable`).
-- Building needs Node.js 22 LTS. Node 26 breaks Electron's installer.
-
-## Tray icon and media keys
-
-VibeWin keeps running in the system tray when you close the window; use the tray menu to play/pause, skip, show the window or quit.
-The keyboard media keys (play/pause, next, previous, stop) work even when VibeWin is not focused.
-
-If you can't see the tray icon:
-- **Windows 11 hides new tray icons.** Click the **^** arrow at the right of the taskbar and drag the VibeWin icon onto the taskbar, or go to *Settings → Personalization → Taskbar → Other system tray icons* and switch VibeWin on.
-
-If the media keys don't respond:
-- Only one app can own the media keys at a time. Close other music players (Spotify, browser tabs playing audio) and wait up to 20 seconds, or restart VibeWin.
-- The tray menu shows **Media keys: active** or says which keys are unavailable. **Open diagnostics log** shows what happened (`media-debug.log` in your VibeWin app-data folder).
-- Only one copy of VibeWin can run; starting it again just brings the existing window forward.
-
-## Use
-
-- Drop files or a folder on the window, or press **Ctrl+O**.
-- Click or drag on the waveform to seek.
-- Keys: **Space** play/pause, **←/→** seek 5 s, **↑/↓** volume, **N**/**P** next/previous.
-
-## Tags and artwork
-
-Title, artist, album and embedded cover art are read from MP3 (ID3), FLAC, M4A, Ogg and more.
-Files without tags show their file name.
-
-## Formats
-
-MP3, FLAC, WAV, Ogg Vorbis, Opus, M4A/AAC (whatever Chromium's decoder supports).
-
-## Remembers your session
-
-Playlist, current track, position and volume are restored on the next launch (playback starts paused).
-Missing files are skipped. Use **Clear** to empty the playlist.
-
-## Not yet (vs. the original)
-
-Bit-perfect/exclusive output, cached library browsing, DSD/WavPack/Monkey's Audio,
-CUE sheets, BPM/key analysis, themes. Whole tracks are decoded into memory, so very long files use more RAM.
-
-## Test
-
-`npm test` checks the waveform math and tag/artwork reading (fixtures in `test/fixtures`).

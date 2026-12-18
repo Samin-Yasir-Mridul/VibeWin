@@ -5,6 +5,7 @@
   const { KEY, makeState, parseState } = window.VibeState;
   const PBMod = window.VibePlayback;
   const LibMod = window.VibeLibrary;
+  const { createMediaSession } = window.VibeMediaSession;
 
   const $ = (id) => document.getElementById(id);
   const canvas = $('spectrum'), g = canvas.getContext('2d');
@@ -42,6 +43,33 @@
   const gain = ctx.createGain();
   gain.connect(ctx.destination);
   gain.gain.value = parseFloat($('vol').value);
+
+  // System media controls (Windows overlay / Quick Settings card, hardware media keys)
+  const MSess = createMediaSession({
+    play: () => play(),
+    pause: () => pause(),
+    previous: () => prev(),
+    next: () => next(false),
+    stop: () => pause(),
+    seekTo: (t) => seek(t),
+    seekBy: (d) => seek(position() + d),
+  });
+  let artMime = null;
+  function refreshMediaSession() {
+    const t = getTrack(PB.current);
+    const em = t ? LibMod.effectiveMeta(t) : null;
+    MSess.update({
+      hasTrack: Boolean(t),
+      playing: Boolean(S.playing),
+      title: t ? LibMod.displayTitle(t) : null,
+      artist: em && em.artist ? em.artist : null,
+      album: em && em.album ? em.album : null,
+      artUrl,
+      artMime,
+      duration: S.buffer ? S.buffer.duration : 0,
+      position: S.buffer ? position() : 0,
+    });
+  }
 
   const BARS = 64;
   const splitter = ctx.createChannelSplitter(2);
@@ -130,6 +158,7 @@
     if (art && art.data && art.data.length) {
       const url = URL.createObjectURL(new Blob([art.data], { type: art.mime }));
       artUrl = url;
+      artMime = art.mime || null;
       artImg.onload = () => {
         if (tok !== artLoadToken) return;
         try {
@@ -152,7 +181,9 @@
       artBox.classList.remove('has-art');
       document.body.classList.remove('has-ambient');
       applyThemePalette(DEFAULT_PALETTE);
+      artMime = null;
     }
+    refreshMediaSession();
   }
 
   function requestAlbumArt(samplePath, imgEl, phEl) {
@@ -202,6 +233,7 @@
   }
 
   function notifyPlaybackState() {
+    refreshMediaSession();
     if (!window.vibe || !window.vibe.sendPlaybackState) return;
     const t = getTrack(PB.current);
     const em = t ? LibMod.effectiveMeta(t) : null;
@@ -359,6 +391,7 @@
     S.offset = Math.min(Math.max(t, 0), S.buffer.duration);
     if (was) play();
     saveSoon();
+    refreshMediaSession();
   }
 
   function toggle() { S.playing ? pause() : play(); }
@@ -416,6 +449,7 @@
       statusEl.textContent = '';
       totEl.textContent = formatTime(buf.duration);
       logBins = buildLogBins(analyserL.frequencyBinCount, ctx.sampleRate, BARS);
+      refreshMediaSession();
       if (autoplay) play();
     } catch {
       if (tok !== S.token) return;
