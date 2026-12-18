@@ -1,10 +1,21 @@
-const { app, BrowserWindow, ipcMain, dialog, globalShortcut, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, globalShortcut, Tray, Menu, nativeImage, shell } = require('electron');
+
+// Let VibeWin's own global shortcuts own the media keys. Chromium's built-in hardware
+// media-key handling can otherwise grab them first and the shortcuts never fire.
+app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaSessionService');
+app.setAppUserModelId('dev.local.vibewin');
+
+// Only one copy may run. A second copy would not get the media keys and would leave a ghost
+// instance (and a second tray icon) running in the background.
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.exit(0);
 const fs = require('fs');
 const path = require('path');
 const { readMeta } = require('./meta');
 
 const EXTS = new Set(['.mp3', '.flac', '.wav', '.ogg', '.oga', '.m4a', '.aac', '.opus', '.weba']);
-const ICON_PATH = path.join(__dirname, '..', 'build', 'icon.png');
+const BUILD_DIR = path.join(__dirname, '..', 'build');
+const ICON_PATH = path.join(BUILD_DIR, 'icon.png');
 
 function scan(p, out) {
   let st;
@@ -52,9 +63,26 @@ ipcMain.handle('set-fullscreen', (e, flag) => {
 // ---- System tray + global media keys ----
 let mainWindow = null;
 let tray = null;
+let trayOk = false;
 let isQuitting = false;
 let playing = false;
 let trayLabel = 'VibeWin';
+let keyStatus = { ok: 0, failed: [] };
+let balloonShown = false;
+let logFile = null;
+
+function log(msg) {
+  if (!logFile) return;
+  try { fs.appendFileSync(logFile, `${new Date().toISOString()} ${msg}\n`); } catch {}
+}
+
+function initLog() {
+  try {
+    logFile = path.join(app.getPath('userData'), 'media-debug.log');
+    if (fs.existsSync(logFile) && fs.statSync(logFile).size > 100 * 1024) fs.writeFileSync(logFile, '');
+    log(`--- start (electron ${process.versions.electron}, ${process.platform}) ---`);
+  } catch { logFile = null; }
+}
 
 function getWindow() {
   if (mainWindow && !mainWindow.isDestroyed()) return mainWindow;
@@ -76,9 +104,15 @@ function showWindow() {
   win.focus();
 }
 
+function keyStatusLabel() {
+  if (keyStatus.failed.length === 0) return 'Media keys: active';
+  if (keyStatus.ok === 0) return 'Media keys: unavailable (another app is using them)';
+  return `Media keys: ${keyStatus.failed.length} unavailable (another app is using them)`;
+}
+
 function updateTray() {
   if (!tray) return;
-  tray.setToolTip(trayLabel);
+  tray.setToolTip(trayLabel.slice(0, 120)); // Windows limits tooltips to 127 characters
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: playing ? '⏸ Pause' : '▶ Play', click: () => sendCommand('play-pause') },
     { label: '⏭ Next', click: () => sendCommand('next') },
@@ -86,28 +120,70 @@ function updateTray() {
     { type: 'separator' },
     { label: 'Show VibeWin', click: showWindow },
     { type: 'separator' },
+    { label: keyStatusLabel(), enabled: false },
+    { label: 'Open diagnostics log', enabled: Boolean(logFile), click: () => { if (logFile) shell.showItemInFolder(logFile); } },
+    { type: 'separator' },
     { label: 'Quit', click: () => { isQuitting = true; app.quit(); } },
   ]));
 }
 
-function createTray() {
-  const img = nativeImage.createFromPath(ICON_PATH);
-  tray = new Tray(img);
-  updateTray();
-  tray.on('click', showWindow);
-  tray.on('double-click', showWindow);
+// Small multi-resolution icon: a 1024px image can render blank in the Windows tray.
+function buildTrayImage() {
+  const sizes = [[16, 1], [24, 1.5], [32, 2], [48, 3]];
+  let img = null;
+  for (const [px, scale] of sizes) {
+    let buf;
+    try { buf = fs.readFileSync(path.join(BUILD_DIR, `tray-${px}.png`)); } catch { continue; }
+    const dataURL = 'data:image/png;base64,' + buf.toString('base64');
+    if (!img) img = nativeImage.createFromBuffer(buf, { scaleFactor: scale });
+    else img.addRepresentation({ scaleFactor: scale, dataURL });
+  }
+  if (!img || img.isEmpty()) {
+    img = nativeImage.createFromPath(ICON_PATH);
+    if (!img.isEmpty()) img = img.resize({ width: 32, height: 32 });
+  }
+  return img;
 }
 
+function createTray() {
+  try {
+    tray = new Tray(buildTrayImage());
+    trayOk = true;
+    updateTray();
+    tray.on('click', showWindow);
+    tray.on('double-click', showWindow);
+    log('tray created');
+  } catch (err) {
+    tray = null;
+    trayOk = false;
+    log(`tray FAILED: ${err && err.message}`);
+  }
+}
+
+const MEDIA_BINDS = [
+  ['MediaPlayPause', 'play-pause'],
+  ['MediaNextTrack', 'next'],
+  ['MediaPreviousTrack', 'previous'],
+  ['MediaStop', 'stop'],
+];
+let keyRetries = 0;
+
 function registerMediaKeys() {
-  const binds = [
-    ['MediaPlayPause', 'play-pause'],
-    ['MediaNextTrack', 'next'],
-    ['MediaPreviousTrack', 'previous'],
-    ['MediaStop', 'stop'],
-  ];
-  for (const [accel, cmd] of binds) {
-    const ok = globalShortcut.register(accel, () => sendCommand(cmd));
-    if (!ok) console.warn(`VibeWin: could not register media key ${accel} (already taken by another app?)`);
+  keyStatus = { ok: 0, failed: [] };
+  for (const [accel, cmd] of MEDIA_BINDS) {
+    let ok = false;
+    try {
+      if (globalShortcut.isRegistered(accel)) globalShortcut.unregister(accel);
+      ok = globalShortcut.register(accel, () => { log(`key ${accel} -> ${cmd}`); sendCommand(cmd); });
+    } catch (err) { log(`register ${accel} threw: ${err && err.message}`); }
+    if (ok) keyStatus.ok++; else keyStatus.failed.push(accel);
+    log(`register ${accel}: ${ok ? 'ok' : 'FAILED (taken by another app?)'}`);
+  }
+  updateTray();
+  // Another app may release the keys later; retry a few times.
+  if (keyStatus.failed.length && keyRetries < 5) {
+    keyRetries++;
+    setTimeout(registerMediaKeys, 20000);
   }
 }
 
@@ -133,31 +209,45 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      backgroundThrottling: false, // keep playback, auto-advance and tray commands snappy while hidden
     },
   });
   mainWindow.on('enter-full-screen', () => mainWindow.webContents.send('fullscreen-changed', true));
   mainWindow.on('leave-full-screen', () => mainWindow.webContents.send('fullscreen-changed', false));
   mainWindow.on('close', (e) => {
-    if (!isQuitting) {
+    // Hide to the tray only if the tray icon really exists; otherwise closing quits normally.
+    if (!isQuitting && trayOk) {
       e.preventDefault();
       mainWindow.hide();
+      if (!balloonShown && process.platform === 'win32' && tray) {
+        balloonShown = true;
+        try {
+          tray.displayBalloon({ title: 'VibeWin is still running', content: 'Music keeps playing. Use the tray icon to control it or quit.' });
+        } catch {}
+      }
     }
   });
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
 }
 
-app.whenReady().then(() => {
-  createWindow();
-  createTray();
-  registerMediaKeys();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+if (gotLock) {
+  app.on('second-instance', () => showWindow());
+
+  app.whenReady().then(() => {
+    initLog();
+    createWindow();
+    createTray();
+    registerMediaKeys();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
   });
-});
+}
 
 app.on('before-quit', () => { isQuitting = true; });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => {
   // Keep the app alive in the system tray so playback can continue.
-  // Quit explicitly from the tray menu.
+  // Quit explicitly from the tray menu. Without a tray there is nothing to return to, so quit.
+  if (!trayOk) app.quit();
 });

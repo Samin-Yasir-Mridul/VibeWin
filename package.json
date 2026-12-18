@@ -23,8 +23,8 @@
     },
     "files": [
       "src/**/*",
-      "build/icon.png",
-      "package.json"
+      "package.json",
+      "build/*.png"
     ],
     "asar": true,
     "win": {
