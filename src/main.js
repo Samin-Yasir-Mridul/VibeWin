@@ -27,7 +27,7 @@ if (settings.legacyMediaKeys) {
 }
 // Let media keys / the overlay start playback before the first click in the window.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-app.setAppUserModelId('dev.local.vibewin');
+app.setAppUserModelId('io.github.samin-yasir-mridul.vibewin'); // keep in sync with build.appId in package.json
 
 // Only one copy may run. A second copy would not get the media keys and would leave a ghost
 // instance (and a second tray icon) running in the background.

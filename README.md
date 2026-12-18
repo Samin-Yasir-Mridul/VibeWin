@@ -55,10 +55,39 @@ Closing the window keeps VibeWin running in the **system tray**; use the tray me
 
 ## Run from Source
 
-Requires [Node.js](https://nodejs.org) 18+ (Node.js 22 LTS recommended for building).
+Requires [Node.js](https://nodejs.org) 18+ (Node.js 22 LTS recommended; Node 26 breaks Electron's installer).
 
 ```bash
-git clone [https://github.com/Samin-Yasir-Mridul/VibeWin.git](https://github.com/Samin-Yasir-Mridul/VibeWin.git)
+git clone https://github.com/Samin-Yasir-Mridul/VibeWin.git
 cd VibeWin
 npm install
 npm start
+```
+
+## Tests
+
+```bash
+npm test
+```
+
+Uses Node's built-in test runner (`node --test`), so Node.js 21+ is needed for the glob in the script. The same tests run on every push via GitHub Actions.
+
+## Build a portable exe
+
+```bash
+npm run dist
+```
+
+The portable executable is written to `dist/VibeWin-<version>-portable.exe`. `npm run pack` produces an unpacked build in `dist/win-unpacked` for quick checks.
+
+> **Icon note:** the build sets `signAndEditExecutable: false`, so the `.exe` file keeps the default Electron icon (the window and taskbar still use the VibeWin icon). Embedding the icon needs electron-builder's signing tools, which on Windows usually requires Developer Mode (*Settings → System → For developers*) or an elevated shell.
+
+## Releasing
+
+1. Bump `version` in `package.json` and commit.
+2. Tag and push: `git tag v0.1.1 && git push origin v0.1.1`.
+3. The **Release** workflow builds the portable exe on GitHub and attaches it to the matching release.
+
+## License
+
+[MIT](LICENSE)

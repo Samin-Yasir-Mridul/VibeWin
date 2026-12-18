@@ -5,7 +5,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/peaks.test.js && node test/spectrum.test.js && node test/palette.test.js && node test/meta.test.js && node test/state.test.js && node test/playback.test.js && node test/library.test.js && node test/mediasession.test.js",
+    "test": "node --test \"test/*.test.js\"",
     "dist": "electron-builder --win portable",
     "pack": "electron-builder --win dir"
   },
@@ -14,7 +14,7 @@
     "electron-builder": "^25.1.8"
   },
   "build": {
-    "appId": "dev.local.vibewin",
+    "appId": "io.github.samin-yasir-mridul.vibewin",
     "productName": "VibeWin",
     "artifactName": "VibeWin-${version}-portable.exe",
     "directories": {
