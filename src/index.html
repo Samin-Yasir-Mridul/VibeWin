@@ -152,6 +152,23 @@
           </div>
           <div class="ctrl-right">
             <button id="toggle-queue" class="btn-sm toggle-btn active" title="Show/Hide Queue">Queue</button>
+            <div id="opts-wrap">
+              <button id="opts" class="ctrl-mini" title="Sleep timer &amp; output device" aria-haspopup="dialog" aria-expanded="false">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                </svg>
+              </button>
+              <div id="opts-pop" class="hidden" role="dialog" aria-label="Sleep timer and output device">
+                <div>
+                  <div class="opts-title"><span>Sleep timer</span><span id="sleep-left"></span></div>
+                  <div id="sleep-chips" class="opts-chips"></div>
+                </div>
+                <div id="out-row" class="hidden">
+                  <div class="opts-title"><span>Output device</span></div>
+                  <select id="out-select" title="Audio output device"></select>
+                </div>
+              </div>
+            </div>
             <button id="fullscreen" class="ctrl-mini" title="Full Screen Play Mode (F)">
               <svg class="ico ico-fs-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="15 3 21 3 21 9"/>
@@ -253,6 +270,7 @@
   <script src="library.js"></script>
   <script src="mediasession.js"></script>
   <script src="reorder.js"></script>
+  <script src="sleep.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

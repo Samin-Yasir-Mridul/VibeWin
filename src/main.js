@@ -42,7 +42,7 @@ function scan(p, out) {
   let st;
   try { st = fs.statSync(p); } catch { return; }
   if (st.isDirectory()) {
-    let names = [];
+    let names;
     try { names = fs.readdirSync(p); } catch { return; }
     names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     for (const n of names) scan(path.join(p, n), out);

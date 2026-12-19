@@ -2,16 +2,40 @@
   "name": "vibe-win",
   "version": "0.2.0",
   "description": "A fast, minimal waveform music player for Windows, inspired by Vibe",
+  "author": "Samin Yasir Mridul",
+  "homepage": "https://github.com/Samin-Yasir-Mridul/VibeWin#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Samin-Yasir-Mridul/VibeWin.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Samin-Yasir-Mridul/VibeWin/issues"
+  },
+  "keywords": [
+    "music-player",
+    "audio",
+    "waveform",
+    "electron",
+    "windows"
+  ],
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
+    "lint": "eslint .",
     "test": "node --test \"test/*.test.js\"",
+    "test:ui": "node --test \"test/ui/*.ui.test.js\"",
+    "format": "prettier --write",
     "dist": "electron-builder --win portable",
     "pack": "electron-builder --win dir"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3"
   },
   "build": {
     "appId": "io.github.samin-yasir-mridul.vibewin",
@@ -44,5 +68,8 @@
   "license": "MIT",
   "dependencies": {
     "music-metadata": "^13.6.1"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

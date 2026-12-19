@@ -209,6 +209,8 @@ input[type="range"] { width: 100px; accent-color: var(--accent); }
 #center { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
 #player {
+  position: relative; /* with z-index: lifts the sleep/output popover above the library rows below */
+  z-index: 5;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -917,3 +919,48 @@ body.q-dragging, body.q-dragging * { cursor: grabbing !important; }
   z-index: 40;
 }
 body.dragging #dropzone { display: flex; }
+
+/* ---- Sleep timer & output device popover ---- */
+#opts-wrap { position: relative; display: flex; }
+#opts.on { color: var(--accent); }
+#opts-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 70;
+  width: 250px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px;
+  background: #181b21; /* solid: --panel is translucent and the library would show through */
+  border: 1px solid #303746;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+.opts-title {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.opts-title #sleep-left { text-transform: none; letter-spacing: 0; color: var(--accent); }
+.opts-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.opt-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+}
+.opt-chip:hover { background: var(--hover); }
+.opt-chip[aria-pressed='true'] {
+  background: rgba(var(--accent-rgb), 0.18);
+  border-color: rgba(var(--accent-rgb), 0.5);
+  color: var(--accent);
+}
+#out-select { width: 100%; margin-top: 8px; }

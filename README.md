@@ -20,6 +20,7 @@ Grab the standalone Windows executable (`VibeWin-<version>-portable.exe`) from t
 * **Full-Screen Now Playing Mode:** Distraction-free view with adaptive color theming extracted from the active track's album art.
 * **Local Library & Playlists:** Browse by **All Songs**, **Liked Songs**, **Folders**, **Albums**, and **Artists**, or create custom playlists and filter with instant search.
 * **Play Queue Management:** View upcoming tracks, **drag any song in Up Next to any position** (rows flow out of the way; `Esc` cancels a drag), remove songs, clear the queue, or queue individual songs (`+Queue` / `+PL`).
+* **Sleep Timer & Output Device:** the moon button next to full screen sets a sleep timer (fades out, then pauses; or stops after the current track) and lets you pick which audio device VibeWin plays through.
 * **Windows System Media Integration:** Native Windows 11 Quick Settings / lock-screen now-playing card, hardware media keys, Bluetooth headset controls, and system tray persistence.
 * **Session Persistence:** Automatically restores your library, playlist, active track, playback position, and volume on restart.
 
@@ -55,7 +56,7 @@ Closing the window keeps VibeWin running in the **system tray**; use the tray me
 
 ## Run from Source
 
-Requires [Node.js](https://nodejs.org) 18+ (Node.js 22 LTS recommended; Node 26 breaks Electron's installer).
+Requires [Node.js](https://nodejs.org) 22 LTS or newer.
 
 ```bash
 git clone https://github.com/Samin-Yasir-Mridul/VibeWin.git
@@ -67,10 +68,12 @@ npm start
 ## Tests
 
 ```bash
-npm test
+npm run lint       # ESLint
+npm test           # fast unit tests
+npm run test:ui    # real-UI tests in headless Chromium (first run: npx playwright install chromium)
 ```
 
-Uses Node's built-in test runner (`node --test`), so Node.js 21+ is needed for the glob in the script. The same tests run on every push via GitHub Actions.
+`npm test` uses Node's built-in test runner. The UI tests start the real interface with a stubbed Electron bridge, drive it with a mouse, and cover the queue (drag-and-drop, removal, auto-scroll), the sleep timer and the output-device picker. All of this runs on every push via GitHub Actions.
 
 ## Build a portable exe
 

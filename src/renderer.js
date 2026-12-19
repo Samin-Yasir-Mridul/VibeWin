@@ -7,6 +7,7 @@
   const LibMod = window.VibeLibrary;
   const { createMediaSession } = window.VibeMediaSession;
   const VReorder = window.VibeReorder;
+  const VSleep = window.VibeSleep;
 
   const $ = (id) => document.getElementById(id);
   const canvas = $('spectrum'), g = canvas.getContext('2d');
@@ -39,12 +40,22 @@
   const modalBackdrop = $('modal-backdrop'), modalTitle = $('modal-title');
   const modalBody = $('modal-body'), modalFoot = $('modal-foot');
   const ctxMenu = $('ctx-menu');
+  const optsBtn = $('opts'), optsPop = $('opts-pop'), sleepLeft = $('sleep-left'), sleepChips = $('sleep-chips');
+  const outRow = $('out-row'), outSelect = $('out-select');
 
   // AudioContext + Dual-Channel Spectrum Analysers
   const ctx = new AudioContext();
   const gain = ctx.createGain();
   gain.connect(ctx.destination);
   gain.gain.value = parseFloat($('vol').value);
+
+  // Sleep timer state (declared early: setVolume() and play() consult it)
+  const SLEEP_FADE_S = 4;
+  let sleepChoice = 'off';
+  let sleepEndsAt = 0;
+  let sleepAtTrackEnd = false;
+  let sleepTick = 0;
+  let sleepFade = 0;
 
   // System media controls (Windows overlay / Quick Settings card, hardware media keys)
   const MSess = createMediaSession({
@@ -263,6 +274,7 @@
 
   let lastNonZeroVol = parseFloat(volSlider.value) || 0.9;
   function setVolume(val) {
+    if (sleepFade) setSleep('off');
     const v = Math.min(1, Math.max(0, Number.isFinite(val) ? val : 0.9));
     if (v > 0) lastNonZeroVol = v;
     volSlider.value = String(v);
@@ -273,6 +285,148 @@
     setVolume(gain.gain.value > 0.001 ? 0 : (lastNonZeroVol || 0.9));
     saveSoon();
   }
+
+  // ---- Sleep timer + output device (popover next to the full-screen button) ----
+  function cancelSleepFade() {
+    if (!sleepFade) return;
+    clearTimeout(sleepFade);
+    sleepFade = 0;
+    gain.gain.cancelScheduledValues(ctx.currentTime);
+    gain.gain.value = parseFloat(volSlider.value);   // undo the fade-out
+  }
+
+  function renderSleepUI() {
+    const active = Boolean(sleepFade || sleepAtTrackEnd || sleepEndsAt);
+    let text = '';
+    if (sleepFade) text = 'fading out…';
+    else if (sleepAtTrackEnd) text = 'after this track';
+    else if (sleepEndsAt) text = `${VSleep.formatRemaining(sleepEndsAt - Date.now())} left`;
+    sleepLeft.textContent = text;
+    optsBtn.classList.toggle('on', active);
+    optsBtn.title = active ? `Sleep timer: ${text}` : 'Sleep timer & output device';
+    for (const chip of sleepChips.children) chip.setAttribute('aria-pressed', String(chip.dataset.id === sleepChoice));
+  }
+
+  function setSleep(id) {
+    const c = VSleep.parseChoice(id);
+    clearInterval(sleepTick);
+    sleepTick = 0;
+    cancelSleepFade();
+    sleepEndsAt = 0;
+    sleepAtTrackEnd = false;
+    sleepChoice = 'off';
+    if (c.mode === 'track') {
+      sleepAtTrackEnd = true;
+      sleepChoice = 'track';
+    } else if (c.mode === 'timer') {
+      sleepEndsAt = Date.now() + c.minutes * 60000;
+      sleepChoice = String(c.minutes);
+      sleepTick = setInterval(() => {
+        if (sleepEndsAt - Date.now() <= 0) fireSleep();
+        else renderSleepUI();
+      }, 1000);
+    }
+    renderSleepUI();
+  }
+
+  function fireSleep() {
+    clearInterval(sleepTick);
+    sleepTick = 0;
+    sleepEndsAt = 0;
+    sleepChoice = 'off';
+    if (!S.playing) { renderSleepUI(); return; }
+    const t = ctx.currentTime;
+    gain.gain.cancelScheduledValues(t);
+    gain.gain.setValueAtTime(gain.gain.value, t);
+    gain.gain.linearRampToValueAtTime(0, t + SLEEP_FADE_S);
+    sleepFade = setTimeout(() => {
+      sleepFade = 0;
+      pause();
+      gain.gain.cancelScheduledValues(ctx.currentTime);
+      gain.gain.value = parseFloat(volSlider.value);   // back to normal for the next listen
+      renderSleepUI();
+    }, SLEEP_FADE_S * 1000 + 150);
+    renderSleepUI();
+  }
+
+  for (const c of VSleep.SLEEP_CHOICES) {
+    const chip = document.createElement('button');
+    chip.className = 'opt-chip';
+    chip.dataset.id = c.id;
+    chip.textContent = c.label;
+    chip.addEventListener('click', () => setSleep(c.id));
+    sleepChips.appendChild(chip);
+  }
+
+  function setOptsOpen(open) {
+    optsPop.classList.toggle('hidden', !open);
+    optsBtn.setAttribute('aria-expanded', String(open));
+    if (open) { renderSleepUI(); refreshOutputs(); }
+  }
+  optsBtn.addEventListener('click', (e) => { e.stopPropagation(); setOptsOpen(optsPop.classList.contains('hidden')); });
+  window.addEventListener('click', (e) => {
+    if (!optsPop.classList.contains('hidden') && !$('opts-wrap').contains(e.target)) setOptsOpen(false);
+  });
+
+  // Output device: Chromium can route an AudioContext to a chosen device with setSinkId.
+  const OUTPUT_KEY = 'vibewin.outputDevice';
+  const readSavedOutput = () => { try { return localStorage.getItem(OUTPUT_KEY) || ''; } catch { return ''; } };
+  const saveOutput = (id) => { try { localStorage.setItem(OUTPUT_KEY, id); } catch {} };
+
+  async function applyOutput(id) {
+    try {
+      await ctx.setSinkId(id);          // '' = system default
+      saveOutput(id);
+      return true;
+    } catch {
+      await ctx.setSinkId('').catch(() => {});
+      saveOutput('');
+      return false;
+    }
+  }
+
+  let outputsReady = false;
+  async function refreshOutputs() {
+    if (typeof ctx.setSinkId !== 'function' || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      outRow.classList.add('hidden');
+      return;
+    }
+    let devices = [];
+    try {
+      // Chromium also lists virtual "default"/"communications" entries; "System default" below covers those.
+      devices = (await navigator.mediaDevices.enumerateDevices()).filter(
+        (d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications',
+      );
+    } catch {}
+    if (!outputsReady) {
+      outputsReady = true;
+      const saved = readSavedOutput();
+      if (saved && devices.some((d) => d.deviceId === saved)) await applyOutput(saved);
+    }
+    const wanted = readSavedOutput();
+    const stillThere = !wanted || devices.some((d) => d.deviceId === wanted);
+    if (!stillThere) await applyOutput('');       // the chosen device was unplugged: fall back to default
+    outRow.classList.toggle('hidden', devices.length < 2);
+    outSelect.textContent = '';
+    const addOpt = (value, label) => {
+      const o = document.createElement('option');
+      o.value = value;
+      o.textContent = label;
+      outSelect.appendChild(o);
+    };
+    addOpt('', 'System default');
+    devices.forEach((d, i) => addOpt(d.deviceId, d.label || `Audio output ${i + 1}`));
+    outSelect.value = stillThere ? readSavedOutput() : '';
+  }
+  outSelect.addEventListener('change', async () => {
+    const ok = await applyOutput(outSelect.value);
+    if (!ok) outSelect.value = '';
+  });
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    navigator.mediaDevices.addEventListener('devicechange', refreshOutputs);
+  }
+  refreshOutputs();                       // restores the saved device at startup
+  renderSleepUI();
 
   // ---- Background Tag Scan (batched UI updates) ----
   let scanning = false;
@@ -349,6 +503,7 @@
   }
 
   async function play() {
+    if (sleepFade) setSleep('off');
     if (!S.buffer) {
       if (PB.current) { await loadTrack(PB.current, true); return; }
       if (PB.contextPaths.length) {
@@ -479,6 +634,18 @@
   }
 
   function next(auto) {
+    if (auto && sleepAtTrackEnd) {
+      setSleep('off');
+      S.playing = false;
+      stopSource();
+      S.offset = 0;
+      setPlayingUI(false);
+      const upNext = PBMod.advanceNext(PB, true);
+      if (upNext.action === 'play' && upNext.path) loadTrack(upNext.path, false);   // ready to resume with Play
+      else renderQueue();
+      saveSoon();
+      return;
+    }
     const res = PBMod.advanceNext(PB, auto);
     if (res.action === 'play' && res.path) {
       saveSoon();
@@ -2286,6 +2453,11 @@
   window.addEventListener('keydown', (e) => {
     if (!modalBackdrop.classList.contains('hidden')) {
       if (e.key === 'Escape') closeModal();
+      return;
+    }
+    if (e.key === 'Escape' && !optsPop.classList.contains('hidden')) {
+      e.preventDefault();
+      setOptsOpen(false);
       return;
     }
     if (e.key === 'Escape' && fsMode) {
