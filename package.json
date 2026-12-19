@@ -1,6 +1,6 @@
 {
   "name": "vibe-win",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A fast, minimal waveform music player for Windows, inspired by Vibe",
   "main": "src/main.js",
   "scripts": {
