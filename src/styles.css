@@ -724,7 +724,7 @@ body.queue-hidden #queue-pane { display: none; }
 .q-cnt { font-variant-numeric: tabular-nums; }
 .q-empty { font-size: 12px; color: var(--muted); padding: 6px 8px; opacity: 0.8; }
 
-.q-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.q-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; position: relative; }
 .q-item {
   display: flex;
   align-items: center;
@@ -741,6 +741,70 @@ body.queue-hidden #queue-pane { display: none; }
 .q-item-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .q-item-btns { display: none; gap: 2px; flex: none; }
 .q-item:hover .q-item-btns { display: flex; }
+
+/* ---- Queue motion: drag-to-reorder, flowing shifts, enter/leave ---- */
+#queue-pane {
+  --ease-flow: cubic-bezier(0.22, 1, 0.36, 1);       /* long, silky ease-out */
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.5, 1);   /* slight overshoot, like liquid settling */
+}
+.q-item { position: relative; user-select: none; -webkit-user-select: none; }
+#q-up-list .q-item { cursor: grab; }
+
+.q-handle {
+  position: absolute;      /* lives in the row's left padding so text stays aligned with the other lists */
+  left: 2px;
+  top: 50%;
+  width: 6px;
+  height: 15px;
+  margin-top: -7px;
+  color: var(--muted);
+  opacity: 0;
+  background: radial-gradient(circle, currentColor 1.1px, transparent 1.5px) 0 0 / 4px 5px;
+  transition: opacity 0.15s ease;
+  touch-action: none;
+}
+.q-item:hover .q-handle { opacity: 0.65; }
+.q-item .q-handle:hover { opacity: 1; }
+
+/* While a row is lifted, every other row glides out of its way with a soft spring */
+.q-list.q-reordering .q-item:not(.q-drag-item) {
+  transition: transform 380ms var(--ease-spring);
+  will-change: transform;
+}
+.q-item.q-drag-item {
+  z-index: 20;
+  cursor: grabbing;
+  transition: box-shadow 0.2s ease, background-color 0.2s ease;
+  background: rgba(var(--accent-rgb), 0.18);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(var(--accent-rgb), 0.4);
+  will-change: transform;
+}
+.q-item.q-drag-item.q-settle {
+  transition: transform 340ms var(--ease-spring), box-shadow 0.3s ease, background-color 0.3s ease;
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0);
+}
+body.q-dragging, body.q-dragging * { cursor: grabbing !important; }
+
+.q-item.q-enter { animation: q-enter 460ms var(--ease-flow) both; }
+@keyframes q-enter {
+  from { opacity: 0; transform: translate3d(-10px, -6px, 0) scale(0.96); }
+  to   { opacity: 1; transform: none; }
+}
+/* Removing a row: it slides away and folds shut while the rows below flow up into the space */
+.q-item.q-leave {
+  overflow: hidden;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin-bottom: -2px;
+  opacity: 0;
+  transform: translate3d(22px, 0, 0) scale(0.95);
+  pointer-events: none;
+  transition: height 320ms var(--ease-flow), padding 320ms var(--ease-flow), margin 320ms var(--ease-flow),
+              opacity 220ms ease, transform 320ms var(--ease-flow);
+}
+@media (prefers-reduced-motion: reduce) {
+  .q-item, .q-item * { transition: none !important; animation: none !important; }
+}
 
 /* ---- Modal ---- */
 #modal-backdrop {

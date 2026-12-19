@@ -19,7 +19,7 @@ Grab the standalone Windows executable (`VibeWin-<version>-portable.exe`) from t
 * **Stereo L/R Waveform Scrubber:** Real-time left/right channel waveform rendering with click-and-drag seeking and sample-rate/channel info (`2 ch · 48000 Hz`).
 * **Full-Screen Now Playing Mode:** Distraction-free view with adaptive color theming extracted from the active track's album art.
 * **Local Library & Playlists:** Browse by **All Songs**, **Liked Songs**, **Folders**, **Albums**, and **Artists**, or create custom playlists and filter with instant search.
-* **Play Queue Management:** View upcoming tracks, reorder/clear the queue, or queue individual songs (`+Queue` / `+PL`).
+* **Play Queue Management:** View upcoming tracks, **drag any song in Up Next to any position** (rows flow out of the way; `Esc` cancels a drag), remove songs, clear the queue, or queue individual songs (`+Queue` / `+PL`).
 * **Windows System Media Integration:** Native Windows 11 Quick Settings / lock-screen now-playing card, hardware media keys, Bluetooth headset controls, and system tray persistence.
 * **Session Persistence:** Automatically restores your library, playlist, active track, playback position, and volume on restart.
 

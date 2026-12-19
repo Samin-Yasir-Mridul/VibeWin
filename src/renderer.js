@@ -6,6 +6,7 @@
   const PBMod = window.VibePlayback;
   const LibMod = window.VibeLibrary;
   const { createMediaSession } = window.VibeMediaSession;
+  const VReorder = window.VibeReorder;
 
   const $ = (id) => document.getElementById(id);
   const canvas = $('spectrum'), g = canvas.getContext('2d');
@@ -30,6 +31,7 @@
 
   // Queue DOM
   const qNowWrap = $('q-now-wrap'), qNowEl = $('q-now');
+  const qScroll = $('queue-scroll');
   const qUpList = $('q-up-list'), qUpCount = $('q-up-count'), qUpEmpty = $('q-up-empty');
   const qCtxTitle = $('q-ctx-title'), qCtxList = $('q-ctx-list'), qCtxCount = $('q-ctx-count');
 
@@ -1860,10 +1862,221 @@
     }
   }
 
-  function makeQueueRow(t, subText, buttons = []) {
+  // ---- Play Queue: drag-to-reorder + flowing list motion ----
+  const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const DRAG_THRESHOLD = 4;     // px of movement before a press becomes a drag
+  let queueRendered = false;    // the very first render must not play "enter" animations
+  let qDrag = null;             // pending/active drag; renderQueue() waits while it is set
+  let qSuppressClick = false;   // swallow the click that follows a drop
+
+  function snapshotTops(listEl) {
+    const m = new Map();
+    for (const el of listEl.children) if (el.dataset.key) m.set(el.dataset.key, el.getBoundingClientRect().top);
+    return m;
+  }
+
+  // FLIP: rows are rebuilt on every render, so measure where each one WAS, then let it
+  // glide from there to where it is now. A small per-row delay makes the shift ripple
+  // through the list like a wave instead of moving as one block.
+  function playFlip(listEl, first, enter) {
+    if (reduceMotion()) return;
+    const view = qScroll.getBoundingClientRect();
+    const rows = [...listEl.children].filter((el) => el.dataset.key);
+    const lasts = rows.map((el) => el.getBoundingClientRect().top);
+    const moved = [];
+    rows.forEach((el, i) => {
+      const k = el.dataset.key;
+      if (!first.has(k)) {
+        if (enter) {
+          el.classList.add('q-enter');
+          el.addEventListener('animationend', () => el.classList.remove('q-enter'), { once: true });
+        }
+        return;
+      }
+      const from = first.get(k);
+      const dy = from - lasts[i];
+      if (Math.abs(dy) < 0.5) return;
+      const h = el.offsetHeight;
+      const offscreen = (from + h < view.top && lasts[i] + h < view.top) || (from > view.bottom && lasts[i] > view.bottom);
+      if (offscreen) return;
+      el.style.transition = 'none';
+      el.style.transform = `translate3d(0, ${dy}px, 0)`;
+      moved.push(el);
+    });
+    if (!moved.length) return;
+    void listEl.offsetHeight; // commit the start positions before releasing them
+    moved.forEach((el, i) => {
+      el.style.transition = `transform 480ms var(--ease-flow) ${Math.min(i * 14, 150)}ms`;
+      el.style.transform = '';
+      el.addEventListener('transitionend', () => { el.style.transition = ''; }, { once: true });
+    });
+  }
+
+  function removeQueueItem(li, index, path) {
+    if (li.dataset.leaving) return;
+    const commit = () => {
+      li.dataset.done = '1';
+      const at = PB.queue[index] === path ? index : PB.queue.indexOf(path);
+      if (at >= 0) { PBMod.removeFromQueue(PB, at); saveSoon(); }
+      // If several rows are collapsing at once, only the last one rebuilds the list.
+      if (!qUpList.querySelector('.q-item[data-leaving]:not([data-done])')) renderQueue();
+    };
+    if (reduceMotion()) { commit(); return; }
+    li.dataset.leaving = '1';
+    li.style.height = `${li.offsetHeight}px`;
+    void li.offsetHeight;
+    li.classList.add('q-leave');
+    li.style.height = '0px';
+    setTimeout(commit, 320);
+  }
+
+  function onQueuePointerDown(e, li, path) {
+    if (qDrag || e.button !== 0 || PB.queue.length < 2 || li.dataset.leaving) return;
+    if (e.target.closest('.q-item-btns')) return;
+    // Mouse can drag from anywhere on the row; touch/pen only from the grip so scrolling still works.
+    if (e.pointerType !== 'mouse' && !e.target.closest('.q-handle')) return;
+    qDrag = {
+      el: li, path, pointerId: e.pointerId,
+      startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY,
+      active: false, settling: false, dirty: false, raf: 0,
+    };
+    window.addEventListener('pointermove', onQueuePointerMove);
+    window.addEventListener('pointerup', onQueuePointerUp);
+    window.addEventListener('pointercancel', onQueueDragAbort);
+    window.addEventListener('blur', onQueueDragAbort);
+    window.addEventListener('keydown', onQueueDragKey, true);
+  }
+
+  function onQueuePointerMove(e) {
+    const d = qDrag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    d.x = e.clientX; d.y = e.clientY;
+    if (!d.active && !d.settling && Math.hypot(d.x - d.startX, d.y - d.startY) > DRAG_THRESHOLD) activateQueueDrag(d);
+  }
+
+  function activateQueueDrag(d) {
+    const items = [...qUpList.children].filter((c) => c.classList.contains('q-item') && !c.dataset.leaving);
+    d.items = items;
+    d.pos = items.indexOf(d.el);
+    if (d.pos < 0 || items.length < 2) { finishQueueDrag(false); return; }
+    d.tops = items.map((c) => c.offsetTop);
+    d.heights = items.map((c) => c.offsetHeight);
+    d.step = d.heights[d.pos] + (parseFloat(getComputedStyle(qUpList).rowGap) || 0);
+    d.grab = d.startY - d.el.getBoundingClientRect().top;
+    d.cur = 0;
+    d.to = d.pos;
+    d.active = true;
+    qSuppressClick = true;
+    qUpList.classList.add('q-reordering');
+    d.el.classList.add('q-drag-item');
+    document.body.classList.add('q-dragging');
+    d.raf = requestAnimationFrame(queueDragFrame);
+  }
+
+  function applyQueueShifts(d) {
+    const sh = VReorder.slotShifts(d.items.length, d.pos, d.to, d.step);
+    d.items.forEach((el, j) => {
+      if (j !== d.pos) el.style.transform = sh[j] ? `translate3d(0, ${sh[j]}px, 0)` : '';
+    });
+  }
+
+  function queueDragFrame() {
+    const d = qDrag;
+    if (!d || !d.active || d.settling) return;
+    // Edge auto-scroll while dragging near the top/bottom of the queue pane
+    const cr = qScroll.getBoundingClientRect();
+    const edge = 44;
+    if (d.y < cr.top + edge) qScroll.scrollTop -= 14 * Math.min(1, (cr.top + edge - d.y) / edge);
+    else if (d.y > cr.bottom - edge) qScroll.scrollTop += 14 * Math.min(1, (d.y - (cr.bottom - edge)) / edge);
+
+    const n = d.tops.length;
+    const base = d.tops[d.pos];
+    const minTop = d.tops[0];
+    const maxTop = d.tops[n - 1] + d.heights[n - 1] - d.heights[d.pos];
+    const wantTop = VReorder.clamp(d.y - qUpList.getBoundingClientRect().top - d.grab, minTop, maxTop);
+    // The lifted row trails the pointer slightly (like it has weight in water) and leans into the motion.
+    const prev = d.cur;
+    const goal = wantTop - base;
+    d.cur += (goal - d.cur) * 0.38;
+    if (Math.abs(goal - d.cur) < 0.4) d.cur = goal;   // land exactly; an endless lerp tail breaks edge ties
+    const tilt = VReorder.clamp((d.cur - prev) * 0.14, -1.6, 1.6);
+    d.el.style.transform = `translate3d(0, ${d.cur.toFixed(2)}px, 0) rotate(${tilt.toFixed(2)}deg) scale(1.03)`;
+
+    // Pick the slot from where the pointer is (not the trailing visual) so the gap opens promptly.
+    const to = VReorder.targetIndex(d.tops, d.heights, d.pos, wantTop);
+    if (to !== d.to) { d.to = to; applyQueueShifts(d); }
+    d.raf = requestAnimationFrame(queueDragFrame);
+  }
+
+  function endQueueDragListeners() {
+    window.removeEventListener('pointermove', onQueuePointerMove);
+    window.removeEventListener('pointerup', onQueuePointerUp);
+    window.removeEventListener('pointercancel', onQueueDragAbort);
+    window.removeEventListener('blur', onQueueDragAbort);
+    window.removeEventListener('keydown', onQueueDragKey, true);
+  }
+
+  function onQueuePointerUp(e) {
+    if (qDrag && e.pointerId === qDrag.pointerId) finishQueueDrag(true);
+  }
+  function onQueueDragAbort() {
+    if (qDrag && !qDrag.settling) finishQueueDrag(false);
+  }
+  function onQueueDragKey(e) {
+    if (e.key !== 'Escape' || !qDrag || qDrag.settling) return;
+    e.preventDefault();
+    e.stopPropagation();
+    finishQueueDrag(false);
+  }
+
+  function finishQueueDrag(commit) {
+    const d = qDrag;
+    if (!d || d.settling) return;
+    endQueueDragListeners();
+    cancelAnimationFrame(d.raf);
+    if (!d.active) {            // it was just a click; let the row's click handler run
+      qDrag = null;
+      if (d.dirty) renderQueue();
+      return;
+    }
+    setTimeout(() => { qSuppressClick = false; }, 60);
+    document.body.classList.remove('q-dragging');
+
+    let to = commit ? d.to : d.pos;
+    if (to !== d.pos) {
+      // Commit to playback state immediately so "next" already follows the new order.
+      const qFrom = Number(d.items[d.pos].dataset.qi);
+      const qTo = Number(d.items[to].dataset.qi);
+      if (PB.queue[qFrom] === d.path && PBMod.moveInQueue(PB, qFrom, qTo)) saveSoon();
+      else to = d.pos;          // queue changed under us; just settle back
+    }
+    // Settle: the lifted row glides into its slot while the rest finish opening/closing the gap.
+    d.settling = true;
+    d.to = to;
+    applyQueueShifts(d);
+    const offset = VReorder.slotTop(d.tops, d.heights, d.pos, to) - d.tops[d.pos];
+    d.el.classList.add('q-settle');
+    d.el.style.transform = `translate3d(0, ${offset}px, 0)`;
+    const done = () => {
+      if (qDrag !== d) return;
+      qDrag = null;
+      renderQueue();            // rebuilt rows land exactly where they already are, so nothing jumps
+    };
+    d.el.addEventListener('transitionend', (ev) => { if (ev.propertyName === 'transform') done(); });
+    setTimeout(done, 520);
+  }
+
+  function makeQueueRow(t, subText, buttons = [], opts = {}) {
     const li = document.createElement('li');
     li.className = 'q-item';
     li.title = t.path;
+    if (opts.handle) {
+      const grip = document.createElement('span');
+      grip.className = 'q-handle';
+      grip.title = 'Drag to reorder';
+      grip.setAttribute('aria-hidden', 'true');
+      li.appendChild(grip);
+    }
     const main = document.createElement('div');
     main.className = 'q-item-main';
     const title = document.createElement('div');
@@ -1893,6 +2106,13 @@
   }
 
   function renderQueue() {
+    if (qDrag) { qDrag.dirty = true; return; }   // never rebuild rows under the user's finger
+    // Let a row that is folding shut finish; its commit() rebuilds the list when the last one is done.
+    if (qUpList.querySelector('.q-item[data-leaving]:not([data-done])')) return;
+    const scrollTop = qScroll.scrollTop;
+    const firstUp = snapshotTops(qUpList);
+    const firstCtx = snapshotTops(qCtxList);
+
     // Now Playing
     const cur = getTrack(PB.current);
     qNowEl.textContent = '';
@@ -1906,34 +2126,30 @@
       qNowWrap.classList.add('hidden');
     }
 
-    // Up Next (explicit queue)
+    // Up Next (explicit queue): draggable rows
     qUpList.textContent = '';
+    qUpList.classList.remove('q-reordering');
     qUpCount.textContent = PB.queue.length ? String(PB.queue.length) : '';
     qUpEmpty.classList.toggle('hidden', PB.queue.length > 0);
+    const upSeen = new Map();
     PB.queue.forEach((p, i) => {
       const t = getTrack(p);
       if (!t) return;
       const em = LibMod.effectiveMeta(t);
       const li = makeQueueRow(t, em.artist || 'Unknown Artist', [
         {
-          label: '↑',
-          title: 'Move Up',
-          disabled: i === 0,
-          onClick: () => { PBMod.moveInQueue(PB, i, i - 1); renderQueue(); saveSoon(); },
-        },
-        {
-          label: '↓',
-          title: 'Move Down',
-          disabled: i === PB.queue.length - 1,
-          onClick: () => { PBMod.moveInQueue(PB, i, i + 1); renderQueue(); saveSoon(); },
-        },
-        {
           label: '✕',
           title: 'Remove from Queue',
-          onClick: () => { PBMod.removeFromQueue(PB, i); renderQueue(); saveSoon(); },
+          onClick: () => removeQueueItem(li, i, p),
         },
-      ]);
+      ], { handle: true });
+      const n = upSeen.get(p) || 0;
+      upSeen.set(p, n + 1);
+      li.dataset.key = `${p}#${n}`;   // stable identity (a song can be queued twice)
+      li.dataset.qi = String(i);      // index in PB.queue
+      li.addEventListener('pointerdown', (e) => onQueuePointerDown(e, li, p));
       li.addEventListener('click', () => {
+        if (qSuppressClick || li.dataset.leaving) return;
         const nextPath = PBMod.playQueuedAt(PB, i);
         if (nextPath) {
           saveSoon();
@@ -1948,11 +2164,15 @@
     qCtxTitle.textContent = `${PB.shuffle ? 'Shuffled' : 'Next'} From: ${PB.contextName}`;
     qCtxCount.textContent = upcoming.length ? String(upcoming.length) : '';
     qCtxList.textContent = '';
+    const ctxSeen = new Map();
     for (const item of upcoming) {
       const t = getTrack(item.path);
       if (!t) continue;
       const em = LibMod.effectiveMeta(t);
       const li = makeQueueRow(t, em.artist || 'Unknown Artist');
+      const n = ctxSeen.get(item.path) || 0;
+      ctxSeen.set(item.path, n + 1);
+      li.dataset.key = `${item.path}#${n}`;
       li.addEventListener('click', () => {
         const p = PBMod.jumpToContextIndex(PB, item.contextIndex);
         if (p) {
@@ -1962,6 +2182,11 @@
       });
       qCtxList.appendChild(li);
     }
+
+    if (qScroll.scrollTop !== scrollTop) qScroll.scrollTop = scrollTop;
+    playFlip(qUpList, firstUp, queueRendered);
+    playFlip(qCtxList, firstCtx, false);
+    queueRendered = true;
   }
 
   function renderPlaybackUI() {
