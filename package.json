@@ -33,7 +33,7 @@
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",
     "eslint": "^10.17.0",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "playwright": "^1.66.1",
     "prettier": "^3.10.3"
   },
@@ -67,7 +67,7 @@
   },
   "license": "MIT",
   "dependencies": {
-    "music-metadata": "^13.6.1"
+    "music-metadata": "^13.6.5"
   },
   "engines": {
     "node": ">=22"
